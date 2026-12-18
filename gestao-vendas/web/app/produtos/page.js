@@ -3,7 +3,13 @@ import { useEffect, useState } from 'react';
 import { api, brl } from '@/lib/api';
 import { PageHeader, Modal, Field, ErrorNote, Empty } from '@/components/ui';
 
-const blank = { name: '', cost_price: '', unit_price: '', quantity: '' };
+const blank = { name: '', cost_price: '', unit_price: '', quantity: '', supplies: [] };
+const blankSupply = { name: '', quantity: 1, unit_cost: '' };
+
+// A API devolve os insumos como texto JSON
+const parseSupplies = (value) => (typeof value === 'string' ? JSON.parse(value) : value || []);
+const suppliesTotal = (supplies) =>
+  supplies.reduce((sum, s) => sum + Number(s.quantity || 0) * Number(s.unit_cost || 0), 0);
 
 export default function ProdutosPage() {
   const [list, setList] = useState([]);
@@ -35,6 +41,10 @@ export default function ProdutosPage() {
     await api(`/products/${p.id}`, { method: 'DELETE' }); load();
   }
 
+  const setSupplies = (supplies) => setEditing({ ...editing, supplies });
+  const updateSupply = (index, patch) =>
+    setSupplies(editing.supplies.map((s, i) => (i === index ? { ...s, ...patch } : s)));
+
   const shown = list.filter((p) => p.name.toLowerCase().includes(search.toLowerCase()));
 
   // Margem de lucro em tempo real para o modal
@@ -42,6 +52,8 @@ export default function ProdutosPage() {
   const modalSale = Number(editing?.unit_price || 0);
   const modalMargin = modalSale - modalCost;
   const modalMarginPct = modalCost > 0 ? ((modalMargin / modalCost) * 100).toFixed(1) : (modalSale > 0 ? '100' : '0');
+
+  const modalSupplies = suppliesTotal(editing?.supplies || []);
 
   return (
     <>
@@ -78,12 +90,16 @@ export default function ProdutosPage() {
                 const cost = Number(p.cost_price || 0);
                 const sale = Number(p.unit_price || 0);
                 const margin = p.profit_margin !== undefined ? Number(p.profit_margin) : sale - cost;
+                const supplies = suppliesTotal(parseSupplies(p.supplies));
                 const marginPct = cost > 0 ? ((margin / cost) * 100).toFixed(0) : (sale > 0 ? '100' : '0');
 
                 return (
                   <tr key={p.id} className="border-t border-slate-100">
                     <td className="p-3 font-medium text-ink">{p.name}</td>
-                    <td className="p-3 text-slate-600">{brl(cost)}</td>
+                    <td className="p-3 text-slate-600">
+                      {brl(cost)}
+                      {supplies > 0 && <div className="text-xs text-slate-500">Insumos: {brl(supplies)}</div>}
+                    </td>
                     <td className="p-3 font-medium text-slate-800">{brl(sale)}</td>
                     <td className="p-3">
                       <span className={`inline-flex items-center gap-1 font-semibold ${margin >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
@@ -100,7 +116,7 @@ export default function ProdutosPage() {
                       )}
                     </td>
                     <td className="space-x-3 p-3 text-right whitespace-nowrap">
-                      <button className="text-sm font-medium text-brand hover:underline" onClick={() => { setError(''); setEditing(p); }}>
+                      <button className="text-sm font-medium text-brand hover:underline" onClick={() => { setError(''); setEditing({ ...p, supplies: parseSupplies(p.supplies) }); }}>
                         Editar
                       </button>
                       <button className="btn-danger" onClick={() => remove(p)}>
@@ -179,6 +195,82 @@ export default function ProdutosPage() {
                 placeholder="0"
               />
             </Field>
+
+            <fieldset className="rounded-lg border border-slate-200 p-3 sm:col-span-2">
+              <legend className="px-1 text-sm font-medium text-slate-700">Insumos do produto</legend>
+              <p className="mb-3 text-xs text-slate-500">
+                Uso interno, para cálculo de custo por unidade. Não aparece nas vendas e não altera o valor de custo acima.
+              </p>
+
+              {editing.supplies.map((s, i) => (
+                <div key={i} className="mb-3 grid grid-cols-2 items-end gap-2 border-b border-slate-100 pb-3 sm:grid-cols-[1fr_5rem_7rem_6rem_auto]">
+                  <Field label="Insumo" className="col-span-2 sm:col-span-1">
+                    <input
+                      className="input"
+                      required
+                      value={s.name}
+                      onChange={(e) => updateSupply(i, { name: e.target.value })}
+                      placeholder="Ex: Embalagem"
+                    />
+                  </Field>
+                  <Field label="Qtd.">
+                    <input
+                      className="input"
+                      type="number"
+                      step="any"
+                      min="0"
+                      required
+                      value={s.quantity}
+                      onChange={(e) => updateSupply(i, { quantity: e.target.value })}
+                    />
+                  </Field>
+                  <Field label="Custo unit. (R$)">
+                    <input
+                      className="input"
+                      type="number"
+                      step="any"
+                      min="0"
+                      required
+                      value={s.unit_cost}
+                      onChange={(e) => updateSupply(i, { unit_cost: e.target.value })}
+                      placeholder="0,00"
+                    />
+                  </Field>
+                  <div className="flex h-10 items-center text-sm font-medium text-slate-700">{brl(suppliesTotal([s]))}</div>
+                  <button
+                    type="button"
+                    className="btn-danger h-10 justify-self-end"
+                    aria-label={`Remover insumo ${s.name || i + 1}`}
+                    onClick={() => setSupplies(editing.supplies.filter((_, j) => j !== i))}
+                  >
+                    Remover
+                  </button>
+                </div>
+              ))}
+
+              <button type="button" className="btn-ghost" onClick={() => setSupplies([...editing.supplies, blankSupply])}>
+                + Adicionar insumo
+              </button>
+
+              {editing.supplies.length > 0 && (
+                <dl className="mt-3 grid gap-2 rounded-lg bg-slate-50 p-3 text-sm sm:grid-cols-3">
+                  <div>
+                    <dt className="text-xs text-slate-500">Total de insumos</dt>
+                    <dd className="font-semibold">{brl(modalSupplies)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-slate-500">Custo + insumos</dt>
+                    <dd className="font-semibold">{brl(modalCost + modalSupplies)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-slate-500">Lucro após insumos</dt>
+                    <dd className={`font-semibold ${modalMargin - modalSupplies >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
+                      {brl(modalMargin - modalSupplies)}
+                    </dd>
+                  </div>
+                </dl>
+              )}
+            </fieldset>
 
             <div className="sm:col-span-2 mt-2">
               <button className="btn w-full sm:w-auto">Salvar produto</button>

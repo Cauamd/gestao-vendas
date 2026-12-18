@@ -6,6 +6,10 @@ import { Filter, Printer, X } from 'lucide-react';
 
 const PAYMENT_METHODS = ['Pix', 'Dinheiro', 'Cartão Débito', 'Cartão Crédito'];
 const PAYMENT_STATUSES = ['A PAGAR', 'PAGO'];
+const EMPTY_REPORT = {
+  items: [],
+  summary: { total_amount: 0, total_paid: 0, total_pending: 0, total_quantity: 0 },
+};
 
 export default function RelatorioComprasPage() {
   const [startDate, setStartDate] = useState('');
@@ -14,14 +18,13 @@ export default function RelatorioComprasPage() {
   const [paymentMethod, setPaymentMethod] = useState('TODOS');
   const [search, setSearch] = useState('');
 
-  const [data, setData] = useState({
-    items: [],
-    summary: { total_amount: 0, total_paid: 0, total_pending: 0, total_quantity: 0 },
-  });
+  const [data, setData] = useState(EMPTY_REPORT);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const loadReport = () => {
+  useEffect(() => {
+    // Ignora respostas de filtros antigos que cheguem depois da atual
+    let active = true;
     setLoading(true);
     const query = new URLSearchParams();
     if (startDate) query.set('start_date', startDate);
@@ -32,15 +35,18 @@ export default function RelatorioComprasPage() {
 
     api(`/reports/purchases?${query.toString()}`)
       .then((res) => {
+        if (!active) return;
         setData(res);
         setError('');
       })
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false));
-  };
+      .catch((e) => {
+        if (!active) return;
+        setData(EMPTY_REPORT);
+        setError(e.message);
+      })
+      .finally(() => { if (active) setLoading(false); });
 
-  useEffect(() => {
-    loadReport();
+    return () => { active = false; };
   }, [startDate, endDate, status, paymentMethod, search]);
 
   function clearFilters() {

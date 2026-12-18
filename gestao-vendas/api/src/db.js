@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS products (
   cost_price REAL NOT NULL DEFAULT 0,
   unit_price REAL NOT NULL DEFAULT 0,
   profit_margin REAL NOT NULL DEFAULT 0,
-  quantity INTEGER NOT NULL DEFAULT 0
+  quantity INTEGER NOT NULL DEFAULT 0,
+  supplies TEXT
 );
 CREATE TABLE IF NOT EXISTS customers (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -83,7 +84,7 @@ CREATE TABLE IF NOT EXISTS customer_interactions (
 `;
 
 const pgSchema = [
-  `CREATE TABLE IF NOT EXISTS products (id SERIAL PRIMARY KEY, name TEXT NOT NULL, cost_price DOUBLE PRECISION NOT NULL DEFAULT 0, unit_price DOUBLE PRECISION NOT NULL DEFAULT 0, profit_margin DOUBLE PRECISION NOT NULL DEFAULT 0, quantity INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS products (id SERIAL PRIMARY KEY, name TEXT NOT NULL, cost_price DOUBLE PRECISION NOT NULL DEFAULT 0, unit_price DOUBLE PRECISION NOT NULL DEFAULT 0, profit_margin DOUBLE PRECISION NOT NULL DEFAULT 0, quantity INTEGER NOT NULL DEFAULT 0, supplies TEXT)`,
   `CREATE TABLE IF NOT EXISTS customers (id SERIAL PRIMARY KEY, name TEXT NOT NULL, street TEXT, number TEXT, neighborhood TEXT, city TEXT, zip TEXT, cpf TEXT, cnpj TEXT, email TEXT, phone TEXT, stage TEXT NOT NULL DEFAULT 'conversando', position TEXT, contact_person TEXT, notes TEXT)`,
   `CREATE TABLE IF NOT EXISTS sales (id SERIAL PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE, total DOUBLE PRECISION NOT NULL, payment_method TEXT DEFAULT 'Pix', installments INTEGER DEFAULT 1, created_at TIMESTAMP NOT NULL DEFAULT LOCALTIMESTAMP)`,
   `CREATE TABLE IF NOT EXISTS sale_items (id SERIAL PRIMARY KEY, sale_id INTEGER NOT NULL REFERENCES sales(id) ON DELETE CASCADE, product_id INTEGER REFERENCES products(id) ON DELETE SET NULL, product_name TEXT NOT NULL, cost_price DOUBLE PRECISION NOT NULL DEFAULT 0, unit_price DOUBLE PRECISION NOT NULL, quantity INTEGER NOT NULL)`,
@@ -93,6 +94,7 @@ const pgSchema = [
   `CREATE TABLE IF NOT EXISTS customer_interactions (id SERIAL PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE, message TEXT NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT LOCALTIMESTAMP)`,
   `ALTER TABLE products ADD COLUMN IF NOT EXISTS cost_price DOUBLE PRECISION NOT NULL DEFAULT 0`,
   `ALTER TABLE products ADD COLUMN IF NOT EXISTS profit_margin DOUBLE PRECISION NOT NULL DEFAULT 0`,
+  `ALTER TABLE products ADD COLUMN IF NOT EXISTS supplies TEXT`,
   `ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS payment_method TEXT`,
   `ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS street TEXT`,
   `ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS city TEXT`,
@@ -125,6 +127,7 @@ function migrateSqlite(dbInstance) {
 
   addColumnIfMissing('products', 'cost_price', 'REAL NOT NULL DEFAULT 0');
   addColumnIfMissing('products', 'profit_margin', 'REAL NOT NULL DEFAULT 0');
+  addColumnIfMissing('products', 'supplies', 'TEXT');
 
   addColumnIfMissing('suppliers', 'payment_method', 'TEXT');
   addColumnIfMissing('suppliers', 'street', 'TEXT');

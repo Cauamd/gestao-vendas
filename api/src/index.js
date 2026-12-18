@@ -103,7 +103,27 @@ function crud(route, table, fields, clean, order = 'id DESC') {
 }
 
 // ---------------- PRODUTOS ----------------
-crud('/products', 'products', ['name', 'cost_price', 'unit_price', 'profit_margin', 'quantity'], (body) => {
+// Insumos são gravados como JSON no próprio produto e servem só para consulta de custo:
+// não alteram cost_price/profit_margin nem são copiados para as vendas.
+function cleanSupplies(value) {
+  let list = value || [];
+  if (typeof list === 'string') {
+    try { list = JSON.parse(list); } catch { list = null; }
+  }
+  if (!Array.isArray(list)) throw fail(400, 'Lista de insumos inválida');
+  if (list.length === 0) return null;
+  return JSON.stringify(list.map((item) => {
+    const name = text(item?.name);
+    const quantity = Number(item?.quantity);
+    const unit_cost = Number(item?.unit_cost);
+    if (!name) throw fail(400, 'Informe o nome do insumo');
+    if (!(quantity > 0)) throw fail(400, `Quantidade inválida para o insumo ${name}`);
+    if (!(unit_cost >= 0)) throw fail(400, `Custo inválido para o insumo ${name}`);
+    return { name, quantity, unit_cost };
+  }));
+}
+
+crud('/products', 'products', ['name', 'cost_price', 'unit_price', 'profit_margin', 'quantity', 'supplies'], (body) => {
   const name = text(body.name);
   const cost_price = Number(body.cost_price ?? 0);
   const unit_price = Number(body.unit_price ?? 0);
@@ -113,7 +133,7 @@ crud('/products', 'products', ['name', 'cost_price', 'unit_price', 'profit_margi
   if (!(cost_price >= 0)) throw fail(400, 'Valor de custo inválido');
   if (!(unit_price >= 0)) throw fail(400, 'Valor unitário de venda inválido');
   if (!(quantity >= 0)) throw fail(400, 'Quantidade inválida');
-  return { name, cost_price, unit_price, profit_margin, quantity };
+  return { name, cost_price, unit_price, profit_margin, quantity, supplies: cleanSupplies(body.supplies) };
 }, 'LOWER(name)');
 
 // ---------------- CLIENTES ----------------
@@ -503,16 +523,18 @@ app.get('/reports/sales', wrap(async (req, res) => {
 app.get('/reports/purchases', wrap(async (req, res) => {
   const { start_date, end_date, payment_status, payment_method, query } = req.query;
 
+  // created_at é TIMESTAMP no Postgres e as demais datas são TEXT: sem o CAST o COALESCE falha.
+  const purchaseDay = 'SUBSTR(COALESCE(purchase_date, payment_date, due_date, CAST(created_at AS TEXT)), 1, 10)';
   let sql = 'SELECT * FROM purchases WHERE 1=1';
   const params = [];
 
   if (start_date) {
-    sql += ' AND (COALESCE(purchase_date, payment_date, due_date, created_at) >= ?)';
+    sql += ` AND ${purchaseDay} >= ?`;
     params.push(start_date);
   }
   if (end_date) {
-    sql += ' AND (COALESCE(purchase_date, payment_date, due_date, created_at) <= ?)';
-    params.push(`${end_date} 23:59:59`);
+    sql += ` AND ${purchaseDay} <= ?`;
+    params.push(end_date);
   }
   if (payment_status && payment_status !== 'TODOS') {
     sql += ' AND payment_status = ?';
